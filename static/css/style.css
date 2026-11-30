@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title data-i18n="appTitle">发票归集系统</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=20261121-three-invoices" />
+</head>
+<body>
+
+<!-- ─── Header ────────────────────────────────────────────────────────────── -->
+<header class="app-header">
+  <div class="app-logo">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+      <polyline points="10 9 9 9 8 9"/>
+    </svg>
+    <span data-i18n="appTitle">发票归集系统</span>
+  </div>
+
+  <div class="header-divider"></div>
+
+  <button class="btn btn-outline btn-icon" id="btnLangToggle" title="切换语言">
+    🌐 <span id="langToggleLabel">EN</span>
+  </button>
+
+  <div class="process-btn-group" id="processBtnGroup">
+    <button class="btn btn-success" id="btnProcess">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+      </svg>
+      <span data-i18n="btnProcess">开始归集</span>
+    </button>
+    <button class="btn btn-success btn-process-caret" id="btnProcessCaret" title="归集选项" data-i18n-title="processOptions" onclick="toggleProcessOptions(event)">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <polyline points="6 9 12 15 18 9"/>
+      </svg>
+    </button>
+    <!-- 归集选项下拉面板 -->
+    <div class="process-options-panel hidden" id="processOptionsPanel">
+      <div class="options-panel-title" data-i18n="classificationMethods">分类方式</div>
+      <label class="options-check-row">
+        <input type="checkbox" id="optSubcategory" checked />
+        <span>
+          <strong data-i18n="methodContentAnalysis">内容分析</strong>
+          <span class="options-hint" data-i18n="methodContentAnalysisHint">从项目名称/备注推断费用类型</span>
+        </span>
+      </label>
+      <label class="options-check-row">
+        <input type="checkbox" id="optRules" checked />
+        <span>
+          <strong data-i18n="methodRuleMatch">规则匹配</strong>
+          <span class="options-hint" data-i18n="methodRuleMatchHint">依据 rules.yml 中的自定义规则</span>
+        </span>
+      </label>
+      <label class="options-check-row">
+        <input type="checkbox" id="optLLM" checked />
+        <span>
+          <strong data-i18n="methodLLM">大模型（LLM）</strong>
+          <span class="options-hint" data-i18n="methodLLMHint">当内容分析和规则均未命中时使用</span>
+        </span>
+      </label>
+      <div class="options-divider"></div>
+      <label class="options-check-row">
+        <input type="checkbox" id="optForceReclassify" />
+        <span>
+          <strong data-i18n="forceReclassify">强制重新分类</strong>
+          <span class="options-hint" data-i18n="forceReclassifyHint">对已分类的发票也重新执行</span>
+        </span>
+      </label>
+    </div>
+  </div>
+
+  <div class="header-divider"></div>
+
+  <button class="btn btn-outline" id="btnConfig">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.07 4.93a10 10 0 0 0-14.14 0M4.93 19.07a10 10 0 0 0 14.14 0M12 2v2m0 18v2M2 12h2m18 0h2"/>
+    </svg>
+    <span data-i18n="config">配置</span>
+  </button>
+
+  <div class="batch-actions" id="batchActions">
+    <span class="badge" id="selectedCountBadge">已选 0 张</span>
+    <button class="btn btn-outline btn-sm" id="btnClearSelection" title="清空选择" data-i18n-title="clearSelection">清空选择</button>
+    <button class="btn btn-danger btn-sm" id="btnBatchDelete" title="批量删除已选发票" data-i18n-title="batchDeleteSelected">批量删除</button>
+  </div>
+
+  <div class="header-spacer"></div>
+
+  <span class="badge badge-primary" id="totalBadge">共 0 张发票</span>
+</header>
+
+<!-- ─── Body ──────────────────────────────────────────────────────────────── -->
+<div class="app-body">
+
+  <!-- 左侧已上传发票列表 -->
+  <aside class="upload-panel">
+    <div class="panel-title" data-i18n="uploadedInvoices">已上传发票</div>
+    <div class="invoice-status-legend" id="invoiceStatusLegend">
+      <div class="invoice-status-legend-title" data-i18n="invoiceStatusLegend">列表状态</div>
+      <div class="invoice-status-legend-row">
+        <span class="invoice-legend-item"><span class="invoice-status status-dot-collected" aria-hidden="true"></span><span data-i18n="legendCollected">已归集</span></span>
+        <span class="invoice-legend-item"><span class="invoice-status status-dot-uncollected" aria-hidden="true"></span><span data-i18n="legendUncollected">未归集</span></span>
+        <span class="invoice-legend-item"><span class="invoice-status status-dot-problem" aria-hidden="true"></span><span data-i18n="legendProblem">有问题</span></span>
+      </div>
+    </div>
+
+    <div class="upload-zone" id="uploadZone">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <div data-i18n="uploadHint">点击或拖拽上传发票</div>
+      <p data-i18n="uploadSupport">支持 PDF、图片、OFD</p>
+      <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.bmp,.tiff,.ofd,.doc,.docx" style="display:none" />
+    </div>
+
+    <div class="invoice-list" id="invoiceList">
+      <div class="empty-state" data-i18n="noInvoices">暂无发票，请先上传</div>
+    </div>
+  </aside>
+
+  <!-- 中部看板 + 右侧历史归档 -->
+  <div class="board-layout" id="boardLayout">
+    <main class="board-container" id="boardContainer">
+      <!-- 由 JS 动态渲染 -->
+    </main>
+    <aside class="archive-panel" id="archivePanel" aria-label="历史归档">
+      <div class="archive-panel-inner" id="archivePanelInner">
+        <div class="archive-panel-header">
+          <div class="archive-panel-header-row">
+            <span class="archive-panel-title" data-i18n="historyArchive">历史归档</span>
+            <button type="button" class="btn btn-outline btn-sm" id="btnArchiveToggle" data-i18n="archiveCollapse">收起</button>
+          </div>
+          <div class="archive-panel-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="btnBatchArchiveBoard" data-i18n="batchArchive">批量归档</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btnBatchRestoreArchive" data-i18n="batchRestore">批量复原</button>
+          </div>
+        </div>
+        <div class="archive-drop-zone" id="archiveDropZone">
+          <div class="archive-empty-hint" id="archiveEmptyHint" data-i18n="archiveDropHint">使用分组上的「归档」将分组移入此处；归档内点「复原」可回到原费用类型与原分组。</div>
+          <div class="archive-entries" id="archiveEntries"></div>
+        </div>
+      </div>
+      <button type="button" class="archive-expand-tab" id="btnArchiveExpand" data-i18n-title="archiveExpandTitle" title="展开历史归档">📂</button>
+    </aside>
+  </div>
+</div>
+
+<!-- ─── Upload Loading Overlay（上传 / 抽取：节点式进度，与归集弹窗风格一致）──── -->
+<div class="loading-overlay hidden" id="loadingOverlay">
+  <div class="upload-progress-panel">
+    <div class="upload-progress-title" id="uploadProgressTitle">处理中…</div>
+    <div class="progress-steps upload-progress-steps" id="uploadProgressSteps">
+      <div class="progress-step" data-upload-step="0">
+        <div class="step-dot"></div>
+        <div class="step-label" data-i18n="uploadStepSend">上传文件</div>
+      </div>
+      <div class="progress-step" data-upload-step="1">
+        <div class="step-dot"></div>
+        <div class="step-label" data-i18n="uploadStepClassify">识别票据</div>
+      </div>
+      <div class="progress-step" data-upload-step="2">
+        <div class="step-dot"></div>
+        <div class="step-label" data-i18n="uploadStepExtract">更新页面</div>
+      </div>
+      <div class="progress-step" data-upload-step="3">
+        <div class="step-dot"></div>
+        <div class="step-label" data-i18n="uploadStepFinish">完成</div>
+      </div>
+    </div>
+    <div class="upload-progress-detail" id="loadingDetailText"></div>
+  </div>
+</div>
+
+<!-- ─── Progress Modal（归集进度弹窗）────────────────────────────────────── -->
+<div class="modal-overlay hidden" id="progressModal">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-header">
+      <span style="font-size:20px" id="progressIcon">⚙️</span>
+      <div class="modal-title" id="progressTitle">正在归集…</div>
+      <button type="button" class="btn btn-outline btn-sm hidden" id="progressCancel" onclick="cancelCollectionProcess()">取消</button>
+      <button class="modal-close hidden" id="progressClose" onclick="closeProgressModal()">×</button>
+    </div>
+    <div class="modal-body" style="padding:20px 24px">
+
+      <!-- 总进度条 -->
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progressBarFill" style="width:0%"></div>
+        </div>
+        <span class="progress-pct" id="progressPct">0%</span>
+      </div>
+
+      <!-- 当前步骤 -->
+      <div class="progress-current" id="progressCurrent">准备中…</div>
+
+      <!-- 步骤列表 -->
+      <div class="progress-steps" id="progressSteps">
+        <div class="progress-step" data-step="0">
+          <div class="step-dot"></div>
+          <div class="step-label" data-i18n="progressStepPrepare">准备中</div>
+        </div>
+        <div class="progress-step" data-step="1">
+          <div class="step-dot"></div>
+          <div class="step-label" data-i18n="progressStepClassify">发票分类</div>
+        </div>
+        <div class="progress-step" data-step="2">
+          <div class="step-dot"></div>
+          <div class="step-label" data-i18n="progressStepGroup">分组</div>
+        </div>
+        <div class="progress-step" data-step="3">
+          <div class="step-dot"></div>
+          <div class="step-label" data-i18n="progressStepSave">保存结果</div>
+        </div>
+        <div class="progress-step" data-step="4">
+          <div class="step-dot"></div>
+          <div class="step-label" data-i18n="progressStepDone">归集完成</div>
+        </div>
+      </div>
+
+      <!-- 滚动日志 -->
+      <div class="progress-log" id="progressLog"></div>
+
+      <!-- 错误详情（折叠） -->
+      <div class="progress-error hidden" id="progressError">
+        <div class="progress-error-title">
+          <span>错误详情</span>
+          <button onclick="toggleErrorDetail()" class="error-toggle-btn" id="errorToggleBtn">展开 ▼</button>
+        </div>
+        <pre class="progress-error-detail hidden" id="progressErrorDetail"></pre>
+      </div>
+
+    </div>
+    <div class="modal-footer" id="progressFooter" style="display:none">
+      <button class="btn btn-outline" onclick="closeProgressModal()">关闭</button>
+      <button class="btn btn-primary" id="btnViewResult" onclick="viewCollectionResult()">
+        查看归集结果
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Toast Container ───────────────────────────────────────────────────── -->
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ─── Invoice Detail Modal ──────────────────────────────────────────────── -->
+<div class="modal-overlay hidden" id="detailModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span style="font-size:20px">🧾</span>
+      <div class="modal-title">发票详情</div>
+      <button class="modal-close" onclick="closeModal('detailModal')">×</button>
+    </div>
+    <div class="modal-body" id="detailModalBody"></div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('detailModal')">关闭</button>
+      <button class="btn btn-primary" id="btnViewOriginal" onclick="openPreview()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        查看原件
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Invoice Preview Modal ─────────────────────────────────────────────── -->
+<div class="modal-overlay hidden" id="previewModal" onclick="if(event.target===this)closeModal('previewModal')">
+  <div class="preview-modal">
+    <div class="preview-header">
+      <span class="preview-filename" id="previewFilename"></span>
+      <div style="display:flex;gap:8px;align-items:center">
+        <a class="btn btn-outline btn-sm" id="previewDownloadLink" download target="_blank">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          下载
+        </a>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('previewModal')">关闭 ×</button>
+      </div>
+    </div>
+    <div class="preview-body" id="previewBody">
+      <!-- 由 JS 动态渲染 -->
+    </div>
+  </div>
+</div>
+
+<!-- ─── Config Modal ───────────────────────────────────────────────────────── -->
+<div class="modal-overlay hidden" id="configModal">
+  <div class="modal modal--config">
+    <div class="modal-header">
+      <span style="font-size:20px">⚙️</span>
+      <div class="modal-title">系统配置</div>
+      <button class="modal-close" onclick="closeModal('configModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tabCategories" onclick="switchTab('tabCategories')">费用大类</button>
+        <button class="tab-btn" data-tab="tabNuExtractTemplates" onclick="switchTab('tabNuExtractTemplates')">抽取模板</button>
+        <button class="tab-btn" data-tab="tabRules" onclick="switchTab('tabRules')">分类规则</button>
+        <button class="tab-btn" data-tab="tabTravel" onclick="switchTab('tabTravel')">差旅设置</button>
+        <button class="tab-btn" data-tab="tabModels" onclick="switchTab('tabModels')">模型服务</button>
+      </div>
+
+      <!-- 费用大类 -->
+      <div class="tab-pane active" id="tabCategories">
+        <div id="categoryList"></div>
+        <button class="add-rule-btn" onclick="addCategory()">＋ 添加费用大类</button>
+      </div>
+
+      <!-- 抽取模板 -->
+      <div class="tab-pane" id="tabNuExtractTemplates">
+        <div class="fw-600 mb-8">NuExtract 发票抽取模板</div>
+        <div id="nuextractTemplateList"></div>
+        <button class="add-rule-btn" id="btnAddNuExtractTemplate" onclick="addNuExtractTemplate()">＋ 添加抽取模板</button>
+      </div>
+
+      <!-- 分类规则 -->
+      <div class="tab-pane" id="tabRules">
+        <div id="ruleList"></div>
+        <button class="add-rule-btn" onclick="addRule()">＋ 添加规则</button>
+      </div>
+
+      <!-- 差旅设置 -->
+      <div class="tab-pane" id="tabTravel">
+        <div class="fw-600 mb-8">差旅闭环设置</div>
+        <div class="form-group">
+          <label class="form-label">我所在的城市</label>
+          <input class="form-input" id="travelHomeCity" placeholder="上海" style="max-width:200px" />
+          <div style="margin-top:6px;font-size:12px;color:#6b7280;line-height:1.6">
+            出差闭环的判定参照城市。系统会优先以此城市出发的票作为行程起点，<br>
+            准确识别"从此城市出发、途经其他城市、最终回到此城市"的完整闭环行程。<br>
+            一个城市可以有多个机场和火车站，例如北京的首都机场与大兴机场均视为"北京"。
+          </div>
+        </div>
+      </div>
+
+      <!-- 模型服务 -->
+      <div class="tab-pane" id="tabModels">
+        <div class="fw-600 mb-8">大模型服务（OpenAI 格式）</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Base URL</label>
+            <input class="form-input" id="llmBaseUrl" placeholder="https://api.openai.com/v1" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Model</label>
+            <input class="form-input" id="llmModel" placeholder="gpt-4o-mini" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">API Key</label>
+          <input class="form-input" id="llmApiKey" type="password" placeholder="sk-..." />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Timeout (秒)</label>
+          <input class="form-input" id="llmTimeout" type="number" value="60" min="10" />
+        </div>
+        <div class="form-group" style="margin-top:12px">
+          <label class="form-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="optUseLlmOnFallback" />
+            <span>OCR 降级时使用 LLM 按模板抽取</span>
+          </label>
+          <div style="margin-top:6px;font-size:12px;color:#6b7280;line-height:1.5">
+            在未使用 NuExtract 或 NuExtract 失败后的本地 OCR 路径上，用已配置的 LLM 结合抽取模板输出结构化字段（需有效 LLM 配置）。
+          </div>
+        </div>
+        <hr class="divider" />
+        <div class="fw-600 mb-8">NuExtract 抽取服务</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Host</label>
+            <input class="form-input" id="nuHost" placeholder="localhost" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Port</label>
+            <input class="form-input" id="nuPort" placeholder="8000" />
+          </div>
+          <div class="form-group">
+            <label class="form-label">Timeout (秒)</label>
+            <input class="form-input" id="nuTimeout" type="number" value="60" min="10" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('configModal')">取消</button>
+      <button class="btn btn-primary" onclick="saveConfig()">保存配置</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── Create Group Modal ─────────────────────────────────────────────────── -->
+<div class="modal-overlay hidden" id="createGroupModal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-header">
+      <div class="modal-title">新建分组</div>
+      <button class="modal-close" onclick="closeModal('createGroupModal')">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label class="form-label">分组名称</label>
+        <input class="form-input" id="newGroupName" placeholder="如：北京出差 2024-03" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">所属大类</label>
+        <select class="form-select" id="newGroupCategory"></select>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('createGroupModal')">取消</button>
+      <button class="btn btn-primary" onclick="confirmCreateGroup()">创建</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+<script src="/static/js/app.js?v=20261121-group-scroll"></script>
+</body>
+</html>
