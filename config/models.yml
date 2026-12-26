@@ -1,0 +1,20 @@
+llm:
+  base_url: https://ark.cn-beijing.volces.com/api/coding/v3
+  api_key: 065a1f8e-07b1-483e-bbd3-2590bf530d31
+  model: doubao-seed-2.0-pro
+  timeout: 60
+nuextract:
+  host: 192.168.1.107
+  port: '8080'
+  timeout: 60
+extraction:
+  provider: auto
+  use_llm_on_fallback: false
+  ocr:
+    engine: rapidocr_onnx
+    pdf_max_pages: 3
+    min_text_chars: 80
+document:
+  split_enabled: true
+  pdf_process_all_pages: true
+  min_images_for_word_split: 2
