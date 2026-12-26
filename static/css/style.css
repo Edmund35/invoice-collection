@@ -1,427 +1,1558 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title data-i18n="appTitle">发票归集系统</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=20261121-three-invoices" />
-</head>
-<body>
+/* ─── Reset & Base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-<!-- ─── Header ────────────────────────────────────────────────────────────── -->
-<header class="app-header">
-  <div class="app-logo">
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-      <polyline points="14 2 14 8 20 8"/>
-      <line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-      <polyline points="10 9 9 9 8 9"/>
-    </svg>
-    <span data-i18n="appTitle">发票归集系统</span>
-  </div>
+:root {
+  --primary: #2563eb;
+  --primary-light: #eff6ff;
+  --primary-dark: #1d4ed8;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --gray-50: #f9fafb;
+  --gray-100: #f3f4f6;
+  --gray-200: #e5e7eb;
+  --gray-300: #d1d5db;
+  --gray-400: #9ca3af;
+  --gray-500: #6b7280;
+  --gray-600: #4b5563;
+  --gray-700: #374151;
+  --gray-800: #1f2937;
+  --gray-900: #111827;
+  --radius: 8px;
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.05);
+  --shadow: 0 1px 3px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.06);
+  --shadow-md: 0 4px 6px rgba(0,0,0,.07), 0 2px 4px rgba(0,0,0,.06);
+  --shadow-lg: 0 10px 15px rgba(0,0,0,.10), 0 4px 6px rgba(0,0,0,.05);
+  --col-travel: #3b82f6;
+  --col-meeting: #8b5cf6;
+  --col-material: #f59e0b;
+  --col-other: #6b7280;
+  --col-unclassified: #ef4444;
+}
 
-  <div class="header-divider"></div>
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: 14px;
+  color: var(--gray-800);
+  background: var(--gray-100);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
-  <button class="btn btn-outline btn-icon" id="btnLangToggle" title="切换语言">
-    🌐 <span id="langToggleLabel">EN</span>
-  </button>
+/* ─── Header ────────────────────────────────────────────────────────────────── */
+.app-header {
+  background: #fff;
+  border-bottom: 1px solid var(--gray-200);
+  padding: 0 20px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  z-index: 100;
+}
 
-  <div class="process-btn-group" id="processBtnGroup">
-    <button class="btn btn-success" id="btnProcess">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-      </svg>
-      <span data-i18n="btnProcess">开始归集</span>
-    </button>
-    <button class="btn btn-success btn-process-caret" id="btnProcessCaret" title="归集选项" data-i18n-title="processOptions" onclick="toggleProcessOptions(event)">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-        <polyline points="6 9 12 15 18 9"/>
-      </svg>
-    </button>
-    <!-- 归集选项下拉面板 -->
-    <div class="process-options-panel hidden" id="processOptionsPanel">
-      <div class="options-panel-title" data-i18n="classificationMethods">分类方式</div>
-      <label class="options-check-row">
-        <input type="checkbox" id="optSubcategory" checked />
-        <span>
-          <strong data-i18n="methodContentAnalysis">内容分析</strong>
-          <span class="options-hint" data-i18n="methodContentAnalysisHint">从项目名称/备注推断费用类型</span>
-        </span>
-      </label>
-      <label class="options-check-row">
-        <input type="checkbox" id="optRules" checked />
-        <span>
-          <strong data-i18n="methodRuleMatch">规则匹配</strong>
-          <span class="options-hint" data-i18n="methodRuleMatchHint">依据 rules.yml 中的自定义规则</span>
-        </span>
-      </label>
-      <label class="options-check-row">
-        <input type="checkbox" id="optLLM" checked />
-        <span>
-          <strong data-i18n="methodLLM">大模型（LLM）</strong>
-          <span class="options-hint" data-i18n="methodLLMHint">当内容分析和规则均未命中时使用</span>
-        </span>
-      </label>
-      <div class="options-divider"></div>
-      <label class="options-check-row">
-        <input type="checkbox" id="optForceReclassify" />
-        <span>
-          <strong data-i18n="forceReclassify">强制重新分类</strong>
-          <span class="options-hint" data-i18n="forceReclassifyHint">对已分类的发票也重新执行</span>
-        </span>
-      </label>
-    </div>
-  </div>
+.app-logo {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 8px;
+}
 
-  <div class="header-divider"></div>
+.header-divider { width: 1px; height: 28px; background: var(--gray-200); margin: 0 4px; }
 
-  <button class="btn btn-outline" id="btnConfig">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-      <circle cx="12" cy="12" r="3"/>
-      <path d="M19.07 4.93a10 10 0 0 0-14.14 0M4.93 19.07a10 10 0 0 0 14.14 0M12 2v2m0 18v2M2 12h2m18 0h2"/>
-    </svg>
-    <span data-i18n="config">配置</span>
-  </button>
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: background .15s, transform .1s, box-shadow .15s;
+  white-space: nowrap;
+}
+.btn:active { transform: scale(.97); }
+.btn-primary { background: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-dark); }
+.btn-success { background: var(--success); color: #fff; }
+.btn-success:hover { background: #15803d; }
+.btn-outline {
+  background: #fff;
+  color: var(--gray-700);
+  border: 1px solid var(--gray-300);
+}
+.btn-outline:hover { background: var(--gray-50); }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { background: #b91c1c; }
+.btn-icon { padding: 6px 8px; }
 
-  <div class="batch-actions" id="batchActions">
-    <span class="badge" id="selectedCountBadge">已选 0 张</span>
-    <button class="btn btn-outline btn-sm" id="btnClearSelection" title="清空选择" data-i18n-title="clearSelection">清空选择</button>
-    <button class="btn btn-danger btn-sm" id="btnBatchDelete" title="批量删除已选发票" data-i18n-title="batchDeleteSelected">批量删除</button>
-  </div>
+.header-spacer { flex: 1; }
 
-  <div class="header-spacer"></div>
+.badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--gray-200);
+  color: var(--gray-600);
+}
+.badge-primary { background: var(--primary-light); color: var(--primary); }
 
-  <span class="badge badge-primary" id="totalBadge">共 0 张发票</span>
-</header>
+/* ─── Main layout ───────────────────────────────────────────────────────────── */
+.app-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
 
-<!-- ─── Body ──────────────────────────────────────────────────────────────── -->
-<div class="app-body">
+/* ─── Upload Panel ──────────────────────────────────────────────────────────── */
+.upload-panel {
+  width: 260px;
+  background: #fff;
+  border-right: 1px solid var(--gray-200);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  overflow: hidden;
+}
 
-  <!-- 左侧已上传发票列表 -->
-  <aside class="upload-panel">
-    <div class="panel-title" data-i18n="uploadedInvoices">已上传发票</div>
-    <div class="invoice-status-legend" id="invoiceStatusLegend">
-      <div class="invoice-status-legend-title" data-i18n="invoiceStatusLegend">列表状态</div>
-      <div class="invoice-status-legend-row">
-        <span class="invoice-legend-item"><span class="invoice-status status-dot-collected" aria-hidden="true"></span><span data-i18n="legendCollected">已归集</span></span>
-        <span class="invoice-legend-item"><span class="invoice-status status-dot-uncollected" aria-hidden="true"></span><span data-i18n="legendUncollected">未归集</span></span>
-        <span class="invoice-legend-item"><span class="invoice-status status-dot-problem" aria-hidden="true"></span><span data-i18n="legendProblem">有问题</span></span>
-      </div>
-    </div>
+.panel-title {
+  padding: 14px 16px 10px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--gray-600);
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  border-bottom: 1px solid var(--gray-100);
+}
 
-    <div class="upload-zone" id="uploadZone">
-      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-        <polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      <div data-i18n="uploadHint">点击或拖拽上传发票</div>
-      <p data-i18n="uploadSupport">支持 PDF、图片、OFD</p>
-      <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png,.bmp,.tiff,.ofd,.doc,.docx" style="display:none" />
-    </div>
+.upload-zone {
+  margin: 12px;
+  border: 2px dashed var(--gray-300);
+  border-radius: var(--radius);
+  padding: 20px 12px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+  color: var(--gray-500);
+  font-size: 13px;
+}
+.upload-zone:hover, .upload-zone.drag-over {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  color: var(--primary);
+}
+.upload-zone svg { margin-bottom: 6px; opacity: .7; }
+.upload-zone p { margin-top: 4px; font-size: 11px; color: var(--gray-400); }
 
-    <div class="invoice-list" id="invoiceList">
-      <div class="empty-state" data-i18n="noInvoices">暂无发票，请先上传</div>
-    </div>
-  </aside>
+.invoice-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px 12px;
+}
 
-  <!-- 中部看板 + 右侧历史归档 -->
-  <div class="board-layout" id="boardLayout">
-    <main class="board-container" id="boardContainer">
-      <!-- 由 JS 动态渲染 -->
-    </main>
-    <aside class="archive-panel" id="archivePanel" aria-label="历史归档">
-      <div class="archive-panel-inner" id="archivePanelInner">
-        <div class="archive-panel-header">
-          <div class="archive-panel-header-row">
-            <span class="archive-panel-title" data-i18n="historyArchive">历史归档</span>
-            <button type="button" class="btn btn-outline btn-sm" id="btnArchiveToggle" data-i18n="archiveCollapse">收起</button>
-          </div>
-          <div class="archive-panel-actions">
-            <button type="button" class="btn btn-outline btn-sm" id="btnBatchArchiveBoard" data-i18n="batchArchive">批量归档</button>
-            <button type="button" class="btn btn-outline btn-sm" id="btnBatchRestoreArchive" data-i18n="batchRestore">批量复原</button>
-          </div>
-        </div>
-        <div class="archive-drop-zone" id="archiveDropZone">
-          <div class="archive-empty-hint" id="archiveEmptyHint" data-i18n="archiveDropHint">使用分组上的「归档」将分组移入此处；归档内点「复原」可回到原费用类型与原分组。</div>
-          <div class="archive-entries" id="archiveEntries"></div>
-        </div>
-      </div>
-      <button type="button" class="archive-expand-tab" id="btnArchiveExpand" data-i18n-title="archiveExpandTitle" title="展开历史归档">📂</button>
-    </aside>
-  </div>
-</div>
+.invoice-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: 6px;
+  cursor: grab;
+  transition: background .15s;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+}
+.invoice-item:hover { background: var(--gray-50); border-color: var(--gray-200); }
+.invoice-item.selected { background: var(--primary-light); border-color: var(--primary); }
 
-<!-- ─── Upload Loading Overlay（上传 / 抽取：节点式进度，与归集弹窗风格一致）──── -->
-<div class="loading-overlay hidden" id="loadingOverlay">
-  <div class="upload-progress-panel">
-    <div class="upload-progress-title" id="uploadProgressTitle">处理中…</div>
-    <div class="progress-steps upload-progress-steps" id="uploadProgressSteps">
-      <div class="progress-step" data-upload-step="0">
-        <div class="step-dot"></div>
-        <div class="step-label" data-i18n="uploadStepSend">上传文件</div>
-      </div>
-      <div class="progress-step" data-upload-step="1">
-        <div class="step-dot"></div>
-        <div class="step-label" data-i18n="uploadStepClassify">识别票据</div>
-      </div>
-      <div class="progress-step" data-upload-step="2">
-        <div class="step-dot"></div>
-        <div class="step-label" data-i18n="uploadStepExtract">更新页面</div>
-      </div>
-      <div class="progress-step" data-upload-step="3">
-        <div class="step-dot"></div>
-        <div class="step-label" data-i18n="uploadStepFinish">完成</div>
-      </div>
-    </div>
-    <div class="upload-progress-detail" id="loadingDetailText"></div>
-  </div>
-</div>
+.invoice-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+  background: var(--gray-100);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.invoice-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
-<!-- ─── Progress Modal（归集进度弹窗）────────────────────────────────────── -->
-<div class="modal-overlay hidden" id="progressModal">
-  <div class="modal" style="max-width:560px">
-    <div class="modal-header">
-      <span style="font-size:20px" id="progressIcon">⚙️</span>
-      <div class="modal-title" id="progressTitle">正在归集…</div>
-      <button type="button" class="btn btn-outline btn-sm hidden" id="progressCancel" onclick="cancelCollectionProcess()">取消</button>
-      <button class="modal-close hidden" id="progressClose" onclick="closeProgressModal()">×</button>
-    </div>
-    <div class="modal-body" style="padding:20px 24px">
+.invoice-meta { flex: 1; min-width: 0; }
+.invoice-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--gray-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invoice-sub {
+  font-size: 11px;
+  color: var(--gray-400);
+  margin-top: 2px;
+}
 
-      <!-- 总进度条 -->
-      <div class="progress-bar-wrap">
-        <div class="progress-bar-track">
-          <div class="progress-bar-fill" id="progressBarFill" style="width:0%"></div>
-        </div>
-        <span class="progress-pct" id="progressPct">0%</span>
-      </div>
+.invoice-status {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+.status-done { background: var(--success); }
+.status-pending { background: var(--warning); }
+.status-error { background: var(--danger); }
+.status-dot-collected { background: var(--success); }
+.status-dot-uncollected { background: var(--primary); }
+.status-dot-problem { background: var(--danger); }
 
-      <!-- 当前步骤 -->
-      <div class="progress-current" id="progressCurrent">准备中…</div>
+.invoice-status-legend {
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--gray-100);
+  flex-shrink: 0;
+}
+.invoice-status-legend-title {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--gray-500);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+.invoice-status-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  font-size: 11px;
+  color: var(--gray-600);
+}
+.invoice-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.invoice-legend-item .invoice-status {
+  margin-top: 0;
+}
 
-      <!-- 步骤列表 -->
-      <div class="progress-steps" id="progressSteps">
-        <div class="progress-step" data-step="0">
-          <div class="step-dot"></div>
-          <div class="step-label" data-i18n="progressStepPrepare">准备中</div>
-        </div>
-        <div class="progress-step" data-step="1">
-          <div class="step-dot"></div>
-          <div class="step-label" data-i18n="progressStepClassify">发票分类</div>
-        </div>
-        <div class="progress-step" data-step="2">
-          <div class="step-dot"></div>
-          <div class="step-label" data-i18n="progressStepGroup">分组</div>
-        </div>
-        <div class="progress-step" data-step="3">
-          <div class="step-dot"></div>
-          <div class="step-label" data-i18n="progressStepSave">保存结果</div>
-        </div>
-        <div class="progress-step" data-step="4">
-          <div class="step-dot"></div>
-          <div class="step-label" data-i18n="progressStepDone">归集完成</div>
-        </div>
-      </div>
+/* ─── Board + 历史归档布局 ─────────────────────────────────────────────────── */
+.board-layout {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
 
-      <!-- 滚动日志 -->
-      <div class="progress-log" id="progressLog"></div>
+.board-container {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
 
-      <!-- 错误详情（折叠） -->
-      <div class="progress-error hidden" id="progressError">
-        <div class="progress-error-title">
-          <span>错误详情</span>
-          <button onclick="toggleErrorDetail()" class="error-toggle-btn" id="errorToggleBtn">展开 ▼</button>
-        </div>
-        <pre class="progress-error-detail hidden" id="progressErrorDetail"></pre>
-      </div>
+/* ─── 历史归档侧栏 ─────────────────────────────────────────────────────────── */
+.archive-panel {
+  width: 268px;
+  flex-shrink: 0;
+  background: #fff;
+  border-left: 1px solid var(--gray-200);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+  transition: width 0.2s ease;
+}
 
-    </div>
-    <div class="modal-footer" id="progressFooter" style="display:none">
-      <button class="btn btn-outline" onclick="closeProgressModal()">关闭</button>
-      <button class="btn btn-primary" id="btnViewResult" onclick="viewCollectionResult()">
-        查看归集结果
-      </button>
-    </div>
-  </div>
-</div>
+.archive-panel-inner {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 
-<!-- ─── Toast Container ───────────────────────────────────────────────────── -->
-<div class="toast-container" id="toastContainer"></div>
+.archive-panel-header {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--gray-100);
+  flex-shrink: 0;
+}
 
-<!-- ─── Invoice Detail Modal ──────────────────────────────────────────────── -->
-<div class="modal-overlay hidden" id="detailModal">
-  <div class="modal">
-    <div class="modal-header">
-      <span style="font-size:20px">🧾</span>
-      <div class="modal-title">发票详情</div>
-      <button class="modal-close" onclick="closeModal('detailModal')">×</button>
-    </div>
-    <div class="modal-body" id="detailModalBody"></div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal('detailModal')">关闭</button>
-      <button class="btn btn-primary" id="btnViewOriginal" onclick="openPreview()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
-          <circle cx="12" cy="12" r="3"/>
-        </svg>
-        查看原件
-      </button>
-    </div>
-  </div>
-</div>
+.archive-panel-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 
-<!-- ─── Invoice Preview Modal ─────────────────────────────────────────────── -->
-<div class="modal-overlay hidden" id="previewModal" onclick="if(event.target===this)closeModal('previewModal')">
-  <div class="preview-modal">
-    <div class="preview-header">
-      <span class="preview-filename" id="previewFilename"></span>
-      <div style="display:flex;gap:8px;align-items:center">
-        <a class="btn btn-outline btn-sm" id="previewDownloadLink" download target="_blank">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          下载
-        </a>
-        <button class="btn btn-outline btn-sm" onclick="closeModal('previewModal')">关闭 ×</button>
-      </div>
-    </div>
-    <div class="preview-body" id="previewBody">
-      <!-- 由 JS 动态渲染 -->
-    </div>
-  </div>
-</div>
+.archive-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
-<!-- ─── Config Modal ───────────────────────────────────────────────────────── -->
-<div class="modal-overlay hidden" id="configModal">
-  <div class="modal modal--config">
-    <div class="modal-header">
-      <span style="font-size:20px">⚙️</span>
-      <div class="modal-title">系统配置</div>
-      <button class="modal-close" onclick="closeModal('configModal')">×</button>
-    </div>
-    <div class="modal-body">
-      <div class="tabs">
-        <button class="tab-btn active" data-tab="tabCategories" onclick="switchTab('tabCategories')">费用大类</button>
-        <button class="tab-btn" data-tab="tabNuExtractTemplates" onclick="switchTab('tabNuExtractTemplates')">抽取模板</button>
-        <button class="tab-btn" data-tab="tabRules" onclick="switchTab('tabRules')">分类规则</button>
-        <button class="tab-btn" data-tab="tabTravel" onclick="switchTab('tabTravel')">差旅设置</button>
-        <button class="tab-btn" data-tab="tabModels" onclick="switchTab('tabModels')">模型服务</button>
-      </div>
+.archive-panel-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--gray-700);
+}
 
-      <!-- 费用大类 -->
-      <div class="tab-pane active" id="tabCategories">
-        <div id="categoryList"></div>
-        <button class="add-rule-btn" onclick="addCategory()">＋ 添加费用大类</button>
-      </div>
+.archive-drop-zone {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 10px 12px 14px;
+  transition: background 0.15s;
+}
 
-      <!-- 抽取模板 -->
-      <div class="tab-pane" id="tabNuExtractTemplates">
-        <div class="fw-600 mb-8">NuExtract 发票抽取模板</div>
-        <div id="nuextractTemplateList"></div>
-        <button class="add-rule-btn" id="btnAddNuExtractTemplate" onclick="addNuExtractTemplate()">＋ 添加抽取模板</button>
-      </div>
+.archive-empty-hint {
+  font-size: 12px;
+  color: var(--gray-400);
+  text-align: center;
+  padding: 24px 8px;
+  line-height: 1.5;
+}
 
-      <!-- 分类规则 -->
-      <div class="tab-pane" id="tabRules">
-        <div id="ruleList"></div>
-        <button class="add-rule-btn" onclick="addRule()">＋ 添加规则</button>
-      </div>
+.archive-date-section {
+  margin-bottom: 12px;
+}
+.archive-date-section:last-child {
+  margin-bottom: 0;
+}
+.archive-date-heading {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gray-600);
+  padding: 6px 2px 8px;
+  border-bottom: 1px solid var(--gray-200);
+  margin-bottom: 8px;
+  letter-spacing: 0.02em;
+}
 
-      <!-- 差旅设置 -->
-      <div class="tab-pane" id="tabTravel">
-        <div class="fw-600 mb-8">差旅闭环设置</div>
-        <div class="form-group">
-          <label class="form-label">我所在的城市</label>
-          <input class="form-input" id="travelHomeCity" placeholder="上海" style="max-width:200px" />
-          <div style="margin-top:6px;font-size:12px;color:#6b7280;line-height:1.6">
-            出差闭环的判定参照城市。系统会优先以此城市出发的票作为行程起点，<br>
-            准确识别"从此城市出发、途经其他城市、最终回到此城市"的完整闭环行程。<br>
-            一个城市可以有多个机场和火车站，例如北京的首都机场与大兴机场均视为"北京"。
-          </div>
-        </div>
-      </div>
+.archive-group-card {
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  overflow: hidden;
+}
 
-      <!-- 模型服务 -->
-      <div class="tab-pane" id="tabModels">
-        <div class="fw-600 mb-8">大模型服务（OpenAI 格式）</div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Base URL</label>
-            <input class="form-input" id="llmBaseUrl" placeholder="https://api.openai.com/v1" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Model</label>
-            <input class="form-input" id="llmModel" placeholder="gpt-4o-mini" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">API Key</label>
-          <input class="form-input" id="llmApiKey" type="password" placeholder="sk-..." />
-        </div>
-        <div class="form-group">
-          <label class="form-label">Timeout (秒)</label>
-          <input class="form-input" id="llmTimeout" type="number" value="60" min="10" />
-        </div>
-        <div class="form-group" style="margin-top:12px">
-          <label class="form-label" style="display:flex;align-items:center;gap:8px;cursor:pointer">
-            <input type="checkbox" id="optUseLlmOnFallback" />
-            <span>OCR 降级时使用 LLM 按模板抽取</span>
-          </label>
-          <div style="margin-top:6px;font-size:12px;color:#6b7280;line-height:1.5">
-            在未使用 NuExtract 或 NuExtract 失败后的本地 OCR 路径上，用已配置的 LLM 结合抽取模板输出结构化字段（需有效 LLM 配置）。
-          </div>
-        </div>
-        <hr class="divider" />
-        <div class="fw-600 mb-8">NuExtract 抽取服务</div>
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Host</label>
-            <input class="form-input" id="nuHost" placeholder="localhost" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Port</label>
-            <input class="form-input" id="nuPort" placeholder="8000" />
-          </div>
-          <div class="form-group">
-            <label class="form-label">Timeout (秒)</label>
-            <input class="form-input" id="nuTimeout" type="number" value="60" min="10" />
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal('configModal')">取消</button>
-      <button class="btn btn-primary" onclick="saveConfig()">保存配置</button>
-    </div>
-  </div>
-</div>
+.archive-group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+}
 
-<!-- ─── Create Group Modal ─────────────────────────────────────────────────── -->
-<div class="modal-overlay hidden" id="createGroupModal">
-  <div class="modal" style="max-width:400px">
-    <div class="modal-header">
-      <div class="modal-title">新建分组</div>
-      <button class="modal-close" onclick="closeModal('createGroupModal')">×</button>
-    </div>
-    <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label">分组名称</label>
-        <input class="form-input" id="newGroupName" placeholder="如：北京出差 2024-03" />
-      </div>
-      <div class="form-group">
-        <label class="form-label">所属大类</label>
-        <select class="form-select" id="newGroupCategory"></select>
-      </div>
-    </div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal('createGroupModal')">取消</button>
-      <button class="btn btn-primary" onclick="confirmCreateGroup()">创建</button>
-    </div>
-  </div>
-</div>
+.archive-group-header:hover {
+  background: var(--gray-100);
+}
 
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<script src="/static/js/app.js?v=20261121-group-scroll"></script>
-</body>
-</html>
+.archive-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.archive-cat-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #e0e7ff;
+  color: #3730a3;
+  flex-shrink: 0;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-group-name {
+  flex: 1;
+  font-weight: 500;
+  color: var(--gray-800);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-group-meta {
+  font-size: 10px;
+  color: var(--gray-400);
+  flex-shrink: 0;
+}
+
+.archive-group-body {
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--gray-200);
+  background: #fff;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+.archive-group-body.collapsed {
+  display: none;
+}
+
+.archive-inv-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--gray-100);
+  margin-bottom: 4px;
+  font-size: 11px;
+  background: var(--gray-50);
+}
+
+.archive-inv-row:last-child {
+  margin-bottom: 0;
+}
+
+.archive-inv-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.archive-inv-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.archive-inv-title {
+  font-weight: 500;
+  color: var(--gray-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.archive-inv-sub {
+  color: var(--gray-400);
+  margin-top: 2px;
+}
+
+.archive-expand-tab {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 72px;
+  border: 1px solid var(--gray-200);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 18px;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow-sm);
+}
+
+.archive-expand-tab:hover {
+  background: var(--gray-50);
+}
+
+.board-layout.archive-collapsed .archive-panel {
+  width: 0;
+  min-width: 0;
+  border-left: none;
+  overflow: visible;
+}
+
+.board-layout.archive-collapsed .archive-panel-inner {
+  display: none;
+}
+
+.board-layout.archive-collapsed .archive-expand-tab {
+  display: flex !important;
+  left: auto;
+  right: 0;
+  border-radius: 8px 0 0 8px;
+  border: 1px solid var(--gray-200);
+  border-right: none;
+}
+
+.board-layout:not(.archive-collapsed) .archive-expand-tab {
+  display: none !important;
+}
+
+.board-archive-select {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--primary);
+}
+
+.btn-archive-group,
+.btn-restore-archive {
+  font-size: 11px;
+  padding: 2px 8px;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.board-col {
+  width: 280px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.board-col > * {
+  flex-shrink: 0;
+}
+
+.col-header {
+  background: #fff;
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+  border-left: 4px solid var(--gray-300);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.col-header.travel { border-left-color: var(--col-travel); }
+.col-header.meeting { border-left-color: var(--col-meeting); }
+.col-header.material { border-left-color: var(--col-material); }
+.col-header.other { border-left-color: var(--col-other); }
+.col-header.unclassified { border-left-color: var(--col-unclassified); }
+
+.col-title { font-weight: 600; font-size: 14px; flex: 1; }
+.col-amount { font-size: 12px; color: var(--gray-500); }
+.col-select-btn {
+  margin-top: 0;
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+}
+
+/* ─── Group Card ─────────────────────────────────────────────────────────────── */
+.group-card {
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--gray-200);
+  overflow: hidden;
+}
+
+.group-header {
+  padding: 8px 12px;
+  background: var(--gray-50);
+  border-bottom: 1px solid var(--gray-100);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+.group-header:hover { background: var(--gray-100); }
+
+.group-header-row1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.group-header-row2 {
+  padding-left: 22px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--gray-500);
+  line-height: 1.3;
+}
+.group-date-range {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-icon { font-size: 14px; flex-shrink: 0; }
+.group-name {
+  font-weight: 500;
+  font-size: 13px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-count { font-size: 11px; color: var(--gray-400); flex-shrink: 0; }
+.group-toggle { font-size: 12px; color: var(--gray-400); transition: transform .2s; }
+.group-toggle.collapsed { transform: rotate(-90deg); }
+.group-select-btn {
+  border: 1px solid var(--gray-300);
+  background: #fff;
+  color: var(--gray-600);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.group-select-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.group-select-btn.active {
+  border-color: var(--primary);
+  color: #fff;
+  background: var(--primary);
+}
+.group-select-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.group-body {
+  padding: 6px;
+  min-height: 40px;
+  max-height: 290px; /* 默认展示约三张票据，更多内容在组内滚动 */
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior-y: contain;
+}
+.group-body.collapsed { display: none; }
+
+.group-body:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.group-body::-webkit-scrollbar { width: 8px; }
+.group-body::-webkit-scrollbar-track { background: var(--gray-100); }
+.group-body::-webkit-scrollbar-thumb { background: var(--gray-400); }
+.group-body::-webkit-scrollbar-thumb:hover { background: var(--gray-500); }
+
+/* Drop zone highlight */
+.group-body.drag-over, .col-drop-zone.drag-over {
+  background: #dbeafe;
+  border: 2px dashed var(--primary);
+  border-radius: 6px;
+}
+
+.col-drop-zone {
+  min-height: 60px;
+  border-radius: 6px;
+  padding: 6px;
+  transition: background .2s;
+}
+
+/* ─── Invoice Card ──────────────────────────────────────────────────────────── */
+.inv-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--gray-200);
+  background: #fff;
+  cursor: grab;
+  transition: box-shadow .15s, border-color .15s;
+  margin-bottom: 4px;
+  user-select: none;
+}
+.inv-card:last-child { margin-bottom: 0; }
+.inv-card:hover { box-shadow: var(--shadow-md); border-color: var(--gray-300); }
+.inv-card.sortable-ghost {
+  opacity: .4;
+  background: var(--primary-light);
+  border-color: var(--primary);
+}
+.inv-card.sortable-drag { box-shadow: var(--shadow-lg); transform: rotate(1.5deg); cursor: grabbing; }
+
+.inv-icon { font-size: 20px; flex-shrink: 0; margin-top: 2px; }
+
+.inv-body { flex: 1; min-width: 0; }
+.inv-type {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-700);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inv-seller {
+  font-size: 11px;
+  color: var(--gray-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.inv-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+.inv-date { font-size: 11px; color: var(--gray-400); }
+.inv-amount { font-size: 12px; font-weight: 600; color: var(--gray-800); }
+
+.inv-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.tag-rule { background: #d1fae5; color: #065f46; }
+.tag-llm  { background: #ede9fe; color: #4c1d95; }
+.tag-manual { background: #fef3c7; color: #78350f; }
+.tag-default { background: var(--gray-100); color: var(--gray-500); }
+
+.inv-actions { display: flex; flex-direction: column; gap: 4px; opacity: 0; transition: opacity .15s; }
+.inv-card:hover .inv-actions { opacity: 1; }
+.inv-actions button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px;
+  color: var(--gray-400);
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 1;
+}
+.inv-actions button:hover { background: var(--gray-100); color: var(--gray-700); }
+
+/* ─── Modal / Drawer ─────────────────────────────────────────────────────────── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.45);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-overlay.hidden { display: none; }
+
+.modal {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  width: 100%;
+  max-width: 640px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--gray-200);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal-title { font-size: 16px; font-weight: 600; flex: 1; }
+.modal-close {
+  background: none; border: none;
+  cursor: pointer; font-size: 20px;
+  color: var(--gray-400); padding: 0 4px;
+  border-radius: 4px;
+}
+.modal-close:hover { background: var(--gray-100); color: var(--gray-700); }
+
+.modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+.modal-footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--gray-200);
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 系统配置：固定外框高度，与费用大类/分类规则页一致；内容区滚动，不随短 Tab 收缩 */
+#configModal.modal-overlay {
+  display: grid;
+  place-items: center;
+  align-content: center;
+}
+#configModal .modal.modal--config {
+  box-sizing: border-box;
+  max-width: 700px;
+  width: min(700px, calc(100vw - 40px));
+  /* 与长列表 Tab 视觉一致；短 Tab 时底部留白，由 body 内滚动长内容 */
+  --config-modal-h: min(620px, calc(100vh - 40px));
+  height: var(--config-modal-h);
+  min-height: var(--config-modal-h);
+  max-height: calc(100vh - 40px);
+}
+#configModal .modal.modal--config .modal-body {
+  min-height: 0;
+}
+/* 系统配置：标签栏在内容区滚动时固定在标题下方，便于切换 Tab */
+#configModal .modal.modal--config .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #fff;
+  margin-left: -20px;
+  margin-right: -20px;
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+/* ─── Tabs ──────────────────────────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 0;
+  border-bottom: 1px solid var(--gray-200);
+  margin-bottom: 16px;
+}
+.tab-btn {
+  padding: 8px 16px;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--gray-500);
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+}
+.tab-btn.active {
+  color: var(--primary);
+  border-bottom-color: var(--primary);
+}
+.tab-pane { display: none; }
+.tab-pane.active { display: block; }
+
+/* ─── NuExtract 可视化模板编辑器 ─────────────────────────────────────────────── */
+.tpl-editor-wrap {
+  display: block;
+}
+.tpl-field-tree {
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  background: #fff;
+  padding: 10px;
+}
+.tpl-field-node {
+  border-left: 2px solid #e5e7eb;
+  margin-left: 8px;
+  padding-left: 10px;
+  margin-bottom: 8px;
+}
+.tpl-field-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 220px 32px;
+  gap: 8px;
+  align-items: center;
+}
+.tpl-field-key,
+.tpl-field-type,
+.tpl-enum-input {
+  margin-bottom: 0;
+}
+.tpl-field-children {
+  margin-top: 8px;
+}
+.tpl-field-children-list {
+  margin-top: 6px;
+}
+.tpl-enum-editor {
+  margin-top: 8px;
+  padding: 8px;
+  background: #f8fafc;
+  border-radius: 6px;
+}
+.tpl-enum-item {
+  display: grid;
+  grid-template-columns: 1fr 32px;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.tpl-btn {
+  margin-top: 6px;
+}
+.tpl-delete-btn {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+/* ─── Form Elements ─────────────────────────────────────────────────────────── */
+.form-group { margin-bottom: 14px; }
+.form-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--gray-600);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
+.form-input, .form-select, .form-textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--gray-300);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--gray-800);
+  background: #fff;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(37,99,235,.1);
+}
+.form-textarea { resize: vertical; min-height: 80px; }
+.form-row { display: flex; gap: 10px; }
+.form-row .form-group { flex: 1; }
+
+/* ─── Rule Editor ────────────────────────────────────────────────────────────── */
+.rule-item {
+  border: 1px solid var(--gray-200);
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--gray-50);
+}
+.rule-item-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.rule-drag-handle {
+  color: var(--gray-400);
+  cursor: grab;
+  font-size: 16px;
+}
+.rule-name-input {
+  flex: 1;
+  padding: 4px 8px;
+  border: 1px solid var(--gray-300);
+  border-radius: 4px;
+  font-size: 13px;
+}
+.rule-delete-btn {
+  background: none; border: none;
+  cursor: pointer; color: var(--danger);
+  font-size: 16px; padding: 2px;
+}
+
+.condition-list { margin-bottom: 8px; }
+.condition-item {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.condition-item select, .condition-item input {
+  font-size: 12px;
+  padding: 4px 6px;
+  border: 1px solid var(--gray-300);
+  border-radius: 4px;
+  background: #fff;
+}
+.condition-item select { flex: 1; }
+.condition-item .cond-field { flex: 1.5; }
+.condition-item .cond-type { flex: 1; }
+.condition-item .cond-value { flex: 2; }
+.cond-remove {
+  background: none; border: none; cursor: pointer;
+  color: var(--gray-400); font-size: 14px;
+}
+.cond-remove:hover { color: var(--danger); }
+
+.add-cond-btn {
+  font-size: 12px;
+  color: var(--primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.add-rule-btn {
+  width: 100%;
+  margin-top: 4px;
+  border: 2px dashed var(--gray-300);
+  border-radius: 8px;
+  padding: 10px;
+  background: none;
+  color: var(--gray-500);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.add-rule-btn:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ─── Toast ──────────────────────────────────────────────────────────────────── */
+.toast-container {
+  position: fixed;
+  bottom: 24px; right: 24px;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  background: var(--gray-800);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: var(--shadow-lg);
+  animation: slideIn .3s ease;
+  max-width: 320px;
+  pointer-events: all;
+}
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+.toast.warning { background: var(--warning); }
+
+@keyframes slideIn {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ─── Loading Spinner ────────────────────────────────────────────────────────── */
+.spinner {
+  width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  display: inline-block;
+}
+.spinner-dark {
+  border-color: rgba(37,99,235,.2);
+  border-top-color: var(--primary);
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.loading-overlay {
+  position: fixed; inset: 0;
+  background: rgba(255,255,255,.75);
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--gray-600);
+}
+.loading-overlay.hidden { display: none; }
+
+/* 上传遮罩内：与归集弹窗一致的节点条 */
+.upload-progress-panel {
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.12);
+  padding: 24px 28px 20px;
+  max-width: 480px;
+  width: calc(100% - 48px);
+  margin: 0 auto;
+}
+.upload-progress-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gray-800);
+  text-align: center;
+  margin-bottom: 18px;
+}
+.upload-progress-steps.progress-steps {
+  margin-bottom: 12px;
+}
+.upload-progress-detail {
+  font-size: 12px;
+  color: var(--gray-500);
+  text-align: center;
+  min-height: 18px;
+  line-height: 1.5;
+}
+
+/* 看板：可分组大类统一区域标题 */
+.col-grouping-banner {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gray-500);
+  text-transform: none;
+  letter-spacing: 0.02em;
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid var(--gray-200);
+  margin: 0 -4px 8px;
+}
+
+/* ─── Empty State ────────────────────────────────────────────────────────────── */
+.empty-state {
+  text-align: center;
+  padding: 24px 12px;
+  color: var(--gray-400);
+  font-size: 13px;
+}
+.empty-state svg { margin-bottom: 8px; opacity: .5; }
+
+/* ─── Invoice Detail Panel ───────────────────────────────────────────────────── */
+.detail-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+  align-items: baseline;
+}
+.detail-label {
+  width: 90px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--gray-500);
+  font-weight: 500;
+}
+.detail-value {
+  font-size: 13px;
+  color: var(--gray-800);
+  flex: 1;
+  word-break: break-all;
+}
+
+/* ─── Scrollbar ──────────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--gray-300); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--gray-400); }
+
+/* ─── Utility ────────────────────────────────────────────────────────────────── */
+.hidden { display: none !important; }
+.text-muted { color: var(--gray-500); }
+.text-danger { color: var(--danger); }
+.text-primary { color: var(--primary); }
+.fw-600 { font-weight: 600; }
+.mt-8 { margin-top: 8px; }
+.mb-8 { margin-bottom: 8px; }
+.gap-8 { gap: 8px; }
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+hr.divider { border: none; border-top: 1px solid var(--gray-200); margin: 12px 0; }
+
+/* ─── Progress Modal ─────────────────────────────────────────────────────────── */
+.progress-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.progress-bar-track {
+  flex: 1;
+  height: 10px;
+  background: var(--gray-200);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), #60a5fa);
+  border-radius: 99px;
+  transition: width .4s ease;
+}
+.progress-bar-fill.done {
+  background: linear-gradient(90deg, var(--success), #34d399);
+}
+.progress-bar-fill.cancelled {
+  background: var(--gray-400);
+}
+.progress-bar-fill.error {
+  background: linear-gradient(90deg, var(--danger), #f87171);
+}
+.progress-pct {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-600);
+  width: 36px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.progress-current {
+  font-size: 13px;
+  color: var(--gray-600);
+  min-height: 20px;
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  background: var(--gray-50);
+  border-radius: 6px;
+  border-left: 3px solid var(--primary);
+  word-break: break-all;
+  line-height: 1.5;
+}
+.progress-current.error {
+  border-left-color: var(--danger);
+  color: var(--danger);
+  background: #fef2f2;
+}
+.progress-current.cancelled {
+  border-left-color: var(--gray-400);
+  color: var(--gray-700);
+  background: var(--gray-100);
+}
+
+.progress-steps {
+  display: flex;
+  gap: 0;
+  margin-bottom: 14px;
+  position: relative;
+}
+.progress-steps::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  background: var(--gray-200);
+  z-index: 0;
+}
+.progress-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  position: relative;
+  z-index: 1;
+}
+.step-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--gray-200);
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px var(--gray-300);
+  transition: background .3s, box-shadow .3s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+}
+.progress-step.active .step-dot {
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary);
+  animation: pulse 1.2s infinite;
+}
+.progress-step.done .step-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 2px var(--success);
+}
+.progress-step.done .step-dot::after {
+  content: '✓';
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.progress-step.error .step-dot {
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--danger);
+}
+.progress-step.error .step-dot::after {
+  content: '✕';
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.step-label {
+  font-size: 10px;
+  color: var(--gray-400);
+  text-align: center;
+  line-height: 1.3;
+}
+.progress-step.active .step-label,
+.progress-step.done .step-label { color: var(--gray-700); font-weight: 500; }
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 2px var(--primary); }
+  50% { box-shadow: 0 0 0 5px rgba(37,99,235,.25); }
+}
+
+.progress-log {
+  max-height: 130px;
+  overflow-y: auto;
+  font-size: 11px;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  color: var(--gray-600);
+  background: var(--gray-50);
+  border: 1px solid var(--gray-200);
+  border-radius: 6px;
+  padding: 6px 10px;
+  line-height: 1.7;
+}
+.log-entry { display: flex; gap: 8px; }
+.log-time { color: var(--gray-400); flex-shrink: 0; }
+.log-msg { flex: 1; word-break: break-all; }
+.log-entry.log-error .log-msg { color: var(--danger); }
+.log-entry.log-cancelled .log-msg { color: var(--gray-600); font-weight: 500; }
+.log-entry.log-done .log-msg { color: var(--success); font-weight: 600; }
+
+.progress-error {
+  margin-top: 12px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: #fff5f5;
+  overflow: hidden;
+}
+.progress-error-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.error-toggle-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--danger);
+  padding: 0;
+}
+.progress-error-detail {
+  padding: 10px 12px;
+  font-size: 11px;
+  font-family: monospace;
+  color: #7f1d1d;
+  background: #fef2f2;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 200px;
+  overflow-y: auto;
+  border-top: 1px solid #fecaca;
+}
+
+/* ─── 归集选项下拉面板 ──────────────────────────────────────────────────────── */
+.process-btn-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn-process-caret {
+  padding: 6px 8px;
+  border-left: 1px solid rgba(255,255,255,.3);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.process-btn-group .btn-success:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+  border-right: none;
+}
+
+.process-options-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 280px;
+  background: #fff;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  z-index: 200;
+  padding: 12px 14px;
+}
+
+.options-panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--gray-400);
+  margin-bottom: 8px;
+}
+
+.options-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+.options-check-row input[type=checkbox] {
+  margin-top: 3px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+  width: 14px;
+  height: 14px;
+}
+.options-check-row strong { display: block; font-size: 13px; color: var(--gray-800); }
+.options-hint { font-size: 11px; color: var(--gray-400); }
+
+.options-divider {
+  border: none;
+  border-top: 1px solid var(--gray-100);
+  margin: 6px 0;
+}
+
+/* ─── 发票预览弹窗 ────────────────────────────────────────────────────────── */
+.preview-modal {
+  width: 90vw;
+  height: 90vh;
+  max-width: 1100px;
+  background: #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--gray-200);
+  background: var(--gray-50);
+  flex-shrink: 0;
+  gap: 12px;
+}
+
+.preview-filename {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gray-700);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-body {
+  flex: 1;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--gray-100);
+  padding: 0;
+}
+
+.preview-body iframe,
+.preview-body embed {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+
+.preview-body img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.preview-ofd-notice {
+  text-align: center;
+  padding: 40px 24px;
+  color: var(--gray-500);
+}
+.preview-ofd-notice .ofd-icon { font-size: 48px; margin-bottom: 12px; }
+.preview-ofd-notice h3 { font-size: 16px; color: var(--gray-700); margin-bottom: 8px; }
+.preview-ofd-notice p { font-size: 13px; line-height: 1.6; }
+
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+
+/* ─── Batch Actions ─────────────────────────────────────────────────────────── */
+.batch-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--gray-200);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.batch-actions .btn:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.inv-select-btn {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border: 1px solid var(--gray-300);
+  border-radius: 4px;
+  background: #fff;
+  color: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1;
+}
+.inv-select-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+.inv-select-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.inv-card.selected {
+  border-color: var(--primary);
+  background: var(--primary-light);
+  box-shadow: 0 0 0 1px rgba(37,99,235,.15);
+}
