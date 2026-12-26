@@ -2,6 +2,7 @@
 文档分解层：将上传文件拆为可独立抽取的 DocumentSegment。
 单图/单票 PDF 走直通（Fast Path），多票 PDF / Word 多图才拆分。
 """
+#12月26号复查安装后的识别链路，核对个人提交、测试记录与报告章节，准备导入识别演示。
 from __future__ import annotations
 
 import os
