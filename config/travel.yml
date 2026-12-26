@@ -1,0 +1,9 @@
+# 城市映射是演示数据，可通过 station_city_map 补充站名、机场名或代码。
+home_city: 上海
+max_trip_days: 30
+max_connection_days: 7
+date_padding_days: 1
+meeting_date_gap_days: 1
+station_city_map:
+  虹桥: 上海
+  浦东: 上海

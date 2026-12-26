@@ -1,6 +1,6 @@
 fastapi==0.111.0
 uvicorn[standard]==0.29.0
-sqlalchemy==2.0.0
+sqlalchemy[asyncio]>=2.0.36,<2.1
 aiosqlite==0.20.0
 # onnxruntime<1.19 仅兼容 NumPy 1.x；NumPy 2.x 需 onnxruntime>=1.19（见 microsoft/onnxruntime#21085）
 numpy>=1.26.0,<3.0.0

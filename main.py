@@ -11,6 +11,7 @@ from fastapi.templating import Jinja2Templates
 from app.database import init_db
 from app.paths import PROJECT_ROOT, UPLOAD_DIR
 from app.routers import collections, config, invoices
+from app.services.progress import progress_manager
 
 
 def _configure_logging() -> None:
@@ -30,6 +31,7 @@ _configure_logging()
 async def lifespan(app: FastAPI):
     await init_db()
     yield
+    await progress_manager.shutdown()
 
 
 app = FastAPI(

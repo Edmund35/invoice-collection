@@ -189,7 +189,12 @@ class ModelsConfig(BaseModel):
 
 
 class TravelConfig(BaseModel):
-    home_city: str = "上海"
+    home_city: str = Field(default="上海", min_length=1, max_length=100)
+    max_trip_days: int = Field(default=30, ge=1, le=365)
+    max_connection_days: int = Field(default=7, ge=0, le=365)
+    date_padding_days: int = Field(default=1, ge=0, le=30)
+    meeting_date_gap_days: int = Field(default=1, ge=0, le=30)
+    station_city_map: dict[str, str] = Field(default_factory=dict)
 
 
 # ─── 抽取模板相关 ─────────────────────────────────────────────────────────────

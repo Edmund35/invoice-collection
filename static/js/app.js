@@ -1291,6 +1291,8 @@ function startProgressSSE(taskId) {
   _collectionTaskId = taskId;
   _progressSSEIntentionalClose = false;
   _progressES = new EventSource(`/api/collections/stream/${taskId}`);
+  let reconnectReported = false;
+  _progressES.onopen = () => { reconnectReported = false; };
 
   _progressES.onmessage = async (e) => {
     try {
@@ -1302,11 +1304,21 @@ function startProgressSSE(taskId) {
   };
 
   _progressES.onerror = () => {
+    // EventSource reconnects with Last-Event-ID; keep the task and stream so
+    // a temporary network interruption does not strand the progress dialog.
+    if (_progressSSEIntentionalClose || !_progressES) return;
+    if (_progressES.readyState !== EventSource.CLOSED) {
+      if (!reconnectReported) appendLog('SSE 连接中断，正在重新连接…', 'error');
+      reconnectReported = true;
+      return;
+    }
     const es = _progressES;
     _progressES = null;
     if (es) es.close();
     if (!_progressSSEIntentionalClose) {
-      appendLog('SSE 连接中断', 'error');
+      appendLog('进度任务不可用，请刷新页面查看当前归集结果', 'error');
+      document.getElementById('progressFooter').style.display = 'flex';
+      document.getElementById('progressClose').classList.remove('hidden');
     }
     _progressSSEIntentionalClose = false;
     _collectionTaskId = null;

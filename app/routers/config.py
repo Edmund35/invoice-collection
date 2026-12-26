@@ -13,6 +13,7 @@ from app.schemas import (
 )
 from app.services.llm_client import reset_llm_client
 from app.services.extractor import reset_extractor
+from app.services.station_city_map import normalize_transport_city
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG_DIR = os.path.join(BASE_DIR, "config")
@@ -166,7 +167,13 @@ async def get_travel_config():
 @router.put("/travel", response_model=MessageResponse)
 async def update_travel_config(config: TravelConfig):
     """更新差旅费归集设置"""
-    _write_yaml("travel.yml", config.model_dump())
+    data = config.model_dump()
+    if not config.home_city.strip() or any(not k.strip() or not v.strip() for k, v in config.station_city_map.items()):
+        raise HTTPException(status_code=400, detail="城市和站名映射不能为空")
+    data["home_city"] = normalize_transport_city(config.home_city, config.station_city_map)
+    # Older clients submit only home_city; retain the other configured settings.
+    existing = (await get_travel_config()).model_dump()
+    _write_yaml("travel.yml", {**existing, **{key: data[key] for key in config.model_fields_set}})
     return MessageResponse(message="差旅费设置已保存")
 
 

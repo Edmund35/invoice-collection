@@ -28,7 +28,7 @@ API Key (可选，推荐)：配置兼容 OpenAI 的大模型 API，用于更精�
 NuExtract (可选)：如需强大的结构化提取能力，需自备 NuExtract 服务；否则系统将自动降级使用本地 OCR。
 安装与运行
 # 1. 克隆项目
-git clone https://github.com/Gaaaaam/invoice_collect.git
+git clone https://github.com/Edmund35/invoice-collection.git
 cd invoice_collect
 
 # 2. 安装依赖

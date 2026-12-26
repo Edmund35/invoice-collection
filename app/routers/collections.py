@@ -1,4 +1,3 @@
-import asyncio
 import json
 import logging
 import traceback
@@ -7,7 +6,7 @@ from typing import Optional
 
 import yaml
 import os
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Header
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, delete, update, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,23 +32,12 @@ from app.services.grouper import (
     detect_travel_loops,
     group_meeting_invoices,
     match_invoice_to_travel_loop,
-    match_invoice_to_travel_loop_by_time_only,
 )
 from app.services.progress import ProgressEvent, progress_manager
+from app.services.station_city_map import load_travel_settings
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CATEGORIES_CONFIG_PATH = os.path.join(BASE_DIR, "config", "categories.yml")
-TRAVEL_CONFIG_PATH = os.path.join(BASE_DIR, "config", "travel.yml")
-
-
-def _load_home_city() -> str:
-    """读取差旅设置中的所在城市，读取失败时返回默认值"上海"。"""
-    try:
-        with open(TRAVEL_CONFIG_PATH, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-        return str(data.get("home_city") or "上海").strip() or "上海"
-    except Exception:
-        return "上海"
 
 router = APIRouter(prefix="/api/collections", tags=["collections"])
 logger = logging.getLogger(__name__)
@@ -137,15 +125,24 @@ async def process_collection(request: ProcessRequest):
     客户端通过 GET /api/collections/stream/{task_id} 订阅 SSE 进度流。
     """
     task_id = progress_manager.create_task()
-    asyncio.create_task(_run_collection(task_id, request))
+    progress_manager.enqueue(task_id, _run_collection, request)
     return MessageResponse(message="归集任务已启动", data={"task_id": task_id})
 
 
 @router.get("/stream/{task_id}")
-async def stream_progress(task_id: str):
+async def stream_progress(task_id: str, last_event_id: Optional[str] = Header(default=None)):
     """SSE 端点：实时推送归集进度到前端"""
+    if not progress_manager.exists(task_id):
+        raise HTTPException(status_code=404, detail="任务不存在或已过期")
+    try:
+        after_sequence = max(0, int(last_event_id or 0))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="无效的 Last-Event-ID")
     async def event_generator():
-        async for event in progress_manager.subscribe(task_id):
+        async for event in progress_manager.subscribe(task_id, after_sequence):
+            if event is None:
+                yield ": keepalive\n\n"
+                continue
             payload = json.dumps({
                 "step": event.step,
                 "total": event.total,
@@ -155,7 +152,7 @@ async def stream_progress(task_id: str):
                 "status": event.status,
                 "error": event.error,
             }, ensure_ascii=False)
-            yield f"data: {payload}\n\n"
+            yield f"id: {event.sequence}\ndata: {payload}\n\n"
             if event.status in ("done", "error", "cancelled"):
                 break
 
@@ -173,8 +170,20 @@ async def stream_progress(task_id: str):
 async def cancel_collection_task(task_id: str):
     """请求取消进行中的归集任务；后台任务在检查点回滚事务，不写入任何结果。"""
     if progress_manager.request_cancel(task_id):
+        if progress_manager.snapshot(task_id)["state"] == "queued":
+            await progress_manager.emit(task_id, ProgressEvent(
+                0, 4, 0, "已取消", "排队任务已取消，未修改任何归集结果", "cancelled"))
         return MessageResponse(message="已发送取消请求")
-    raise HTTPException(status_code=404, detail="任务不存在或已结束")
+    if progress_manager.exists(task_id):
+        raise HTTPException(status_code=409, detail="任务已开始提交或已结束，无法取消")
+    raise HTTPException(status_code=404, detail="任务不存在或已过期")
+
+
+@router.get("/tasks/{task_id}")
+async def get_collection_task(task_id: str):
+    if not progress_manager.exists(task_id):
+        raise HTTPException(status_code=404, detail="任务不存在或已过期")
+    return progress_manager.snapshot(task_id)
 
 
 async def _run_collection(task_id: str, request: ProcessRequest) -> None:
@@ -191,10 +200,11 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
             # ── Step 0: 查询待处理发票 ────────────────────────────────────────
             await emit(0, 4, 5, "准备中", "正在查询待处理发票…")
 
-            if request.invoice_ids:
+            if request.invoice_ids is not None:
                 stmt = select(Invoice).where(Invoice.id.in_(request.invoice_ids))
             else:
                 stmt = select(Invoice).where(Invoice.extract_status == "done")
+            stmt = stmt.where(Invoice.extract_status == "done").order_by(Invoice.id)
 
             excl = [x for x in (request.exclude_invoice_ids or []) if isinstance(x, int)]
             if excl:
@@ -202,6 +212,9 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
 
             result = await db.execute(stmt)
             invoices: list[Invoice] = list(result.scalars().all())
+
+            if await _exit_if_collection_cancelled(task_id, db):
+                return
 
             if not invoices:
                 await emit(0, 4, 100, "无可处理发票",
@@ -227,6 +240,7 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
             )
 
             categories = _load_categories()
+            travel_settings = load_travel_settings()
             category_map = {c["id"]: c for c in categories}
 
             # ── Step 1: 发票分类（规则 + LLM）────────────────────────────────
@@ -318,15 +332,16 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
 
             if travel_invoices:
                 travel_dicts = [_invoice_to_dict(inv) for inv in travel_invoices]
-                home_city = _load_home_city()
-                loops = detect_travel_loops(travel_dicts, home_city=home_city)
+                loops = detect_travel_loops(travel_dicts, settings=travel_settings)
 
                 # 会议相关票据若命中行程时间+城市，迁移到差旅并绑定对应闭环（单归属）
                 meeting_candidates = category_buckets.get("meeting", [])
                 moved_meeting_ids: set[int] = set()
                 for inv in meeting_candidates:
                     inv_dict = _invoice_to_dict(inv)
-                    loop_idx = match_invoice_to_travel_loop(inv_dict, loops, date_padding_days=1)
+                    loop_idx = match_invoice_to_travel_loop(
+                        inv_dict, loops, date_padding_days=travel_settings["date_padding_days"],
+                        settings=travel_settings)
                     if loop_idx is None:
                         continue
                     moved_meeting_ids.add(inv.id)
@@ -351,47 +366,7 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
                         inv for inv in meeting_candidates if inv.id not in moved_meeting_ids
                     ]
 
-                # 跨大类：未入组的票据若时间命中差旅行程 ±1 天，强制归入差旅组
-                loop_ids = {inv_id for loop in loops for inv_id in loop.all_invoice_ids}
-                cross_category_ids: set[int] = set()
-                cross_category_candidates: list[Invoice] = []
-                for cat in ("meeting", "material", "other"):
-                    for inv in category_buckets.get(cat, []):
-                        if inv.id not in loop_ids:
-                            cross_category_candidates.append(inv)
-
-                for inv in cross_category_candidates:
-                    inv_dict = _invoice_to_dict(inv)
-                    loop_idx = match_invoice_to_travel_loop_by_time_only(
-                        inv_dict, loops, date_padding_days=1
-                    )
-                    if loop_idx is None:
-                        continue
-                    cross_category_ids.add(inv.id)
-                    target_loop = loops[loop_idx]
-                    if inv.id not in target_loop.all_invoice_ids:
-                        target_loop.all_invoice_ids.append(inv.id)
-
-                if cross_category_ids:
-                    item_rows = await db.execute(
-                        select(CollectionItem).where(CollectionItem.invoice_id.in_(cross_category_ids))
-                    )
-                    for ci in item_rows.scalars().all():
-                        ci.category_id = "travel"
-                        ci.classified_by = "rule"
-                        ci.classified_at = datetime.utcnow()
-                        if not ci.note:
-                            ci.note = "cross_category_travel_by_time"
-                    for cat in ("meeting", "material", "other"):
-                        moved = [
-                            inv for inv in category_buckets.get(cat, [])
-                            if inv.id in cross_category_ids
-                        ]
-                        category_buckets["travel"].extend(moved)
-                        category_buckets[cat] = [
-                            inv for inv in category_buckets.get(cat, [])
-                            if inv.id not in cross_category_ids
-                        ]
+                # 时间相同不足以证明差旅归属；跨大类票据保留原分类供人工复核。
 
                 # 仅解除「本次参与差旅分组」的发票与旧组的关联，避免误伤未参与归集的发票（如历史归档）
                 travel_ids_to_regroup = {inv.id for inv in category_buckets.get("travel", [])}
@@ -418,21 +393,21 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
                 await db.flush()
 
                 closed = sum(1 for l in loops if l.is_closed)
+                assigned_ids = {invoice_id for loop in loops for invoice_id in loop.all_invoice_ids}
+                for inv in travel_invoices:
+                    if inv.id not in assigned_ids:
+                        inv.needs_review = True
                 await emit(2, 4, 72, "分组",
                            f"差旅：检测到 {len(loops)} 个行程组（其中 {closed} 个完整闭环）")
                 if moved_meeting_ids:
                     await emit(2, 4, 73, "分组",
                                f"差旅：已将 {len(moved_meeting_ids)} 张会议相关票据并入差旅行程")
-                if cross_category_ids:
-                    await emit(2, 4, 74, "分组",
-                               f"差旅：已将 {len(cross_category_ids)} 张跨大类票据按时间并入差旅行程")
                 logger.info(
-                    "collection task_id=%s travel_groups=%s closed_loops=%s moved_meeting_to_travel=%s cross_category_by_time=%s",
+                    "collection task_id=%s travel_groups=%s closed_loops=%s moved_meeting_to_travel=%s",
                     task_id,
                     len(loops),
                     closed,
                     len(moved_meeting_ids),
-                    len(cross_category_ids),
                 )
 
                 for idx, loop in enumerate(loops):
@@ -442,6 +417,7 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
                         name=build_travel_group_name(loop, idx),
                         category_id="travel",
                         group_type="travel_loop",
+                        description=loop.review_reason,
                         start_date=loop.start_date.isoformat() if loop.start_date else None,
                         end_date=loop.end_date.isoformat() if loop.end_date else None,
                         sort_order=idx,
@@ -475,7 +451,8 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
 
             if meeting_invoices:
                 meeting_dicts = [_invoice_to_dict(inv) for inv in meeting_invoices]
-                meeting_groups = await group_meeting_invoices(meeting_dicts)
+                meeting_groups = await group_meeting_invoices(
+                    meeting_dicts, use_llm=request.use_llm, settings=travel_settings)
 
                 meeting_ids_to_regroup = {inv.id for inv in meeting_invoices}
                 await db.execute(
@@ -536,11 +513,22 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
                 return
 
             # ── Step 3: 提交保存 ──────────────────────────────────────────────
+            # Reclassification can empty a category entirely, so cleanup must
+            # also run when that category had no new groups this time.
+            await db.execute(delete(CollectionGroup).where(
+                CollectionGroup.group_type.in_(["travel_loop", "meeting"]),
+                ~select(CollectionItem.id).where(CollectionItem.group_id == CollectionGroup.id).exists(),
+            ))
             await emit(3, 4, 92, "保存结果", "正在写入数据库…")
 
             if await _exit_if_collection_cancelled(task_id, db):
                 return
 
+            if not progress_manager.begin_commit(task_id):
+                await _exit_if_collection_cancelled(task_id, db)
+                return
+            # The commit boundary is sealed synchronously: cancellation after
+            # this point returns 409 rather than promising an impossible rollback.
             await db.commit()
             await emit(3, 4, 98, "保存结果", "数据库写入完成")
 
@@ -556,6 +544,7 @@ async def _run_collection(task_id: str, request: ProcessRequest) -> None:
             )
 
         except Exception as exc:
+            await db.rollback()
             tb = traceback.format_exc()
             logger.exception("collection task_id=%s failed: %s", task_id, exc)
             await progress_manager.emit(task_id, ProgressEvent(
