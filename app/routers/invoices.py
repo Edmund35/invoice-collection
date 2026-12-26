@@ -15,7 +15,7 @@ from app.paths import UPLOAD_DIR
 from app.schemas import BatchDeleteInvoicesRequest, InvoiceResponse, MessageResponse
 from app.services.document_decomposer import DocumentSegment, decompose
 from app.services.extractor import get_extractor
-
+#12月26日 复查安装后的识别链路，核对个人提交记录、测试记录与报告章节，准备演示内容。
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 SEGMENTS_DIR = os.path.join(UPLOAD_DIR, "segments")
 os.makedirs(SEGMENTS_DIR, exist_ok=True)
